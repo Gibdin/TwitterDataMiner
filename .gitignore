@@ -1,5 +1,6 @@
 # Local environment secrets
 .env
+.venv
 
 # Python cache artifacts
 __pycache__/

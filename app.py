@@ -2,7 +2,7 @@ import os
 
 import tweepy
 from dotenv import load_dotenv
-from tweepy import OAuthHandler
+from tweepy.errors import Forbidden, HTTPException, TweepyException
 
 load_dotenv()
 
@@ -27,7 +27,42 @@ if missing:
 		"Missing required environment variables: " + ", ".join(missing)
 	)
 
-auth = OAuthHandler(consumer_key, consumer_secret)
-auth.set_access_token(access_token, access_secret)
+client = tweepy.Client(
+	consumer_key=consumer_key,
+	consumer_secret=consumer_secret,
+	access_token=access_token,
+	access_token_secret=access_secret,
+)
 
-api = tweepy.API(auth)
+try:
+	me = client.get_me(user_auth=True)
+	if not me.data:
+		raise RuntimeError("Twitter authentication succeeded but no user profile was returned.")
+	print(f"Authenticated as @{me.data.username}")
+except TweepyException as exc:
+	raise RuntimeError(f"Twitter authentication failed: {exc}") from exc
+
+try:
+	timeline = client.get_home_timeline(
+		user_auth=True,
+		max_results=10,
+		tweet_fields=["created_at", "text"],
+	)
+	if timeline.data:
+		for tweet in timeline.data:
+			print(tweet.text)
+	else:
+		print("Timeline request succeeded, but no tweets were returned.")
+except Forbidden:
+	print(
+		"Authenticated, but your current X developer tier cannot access the v2 home timeline endpoint. "
+		"Upgrade your plan or use an endpoint available to your tier."
+	)
+except HTTPException as exc:
+	if exc.response is not None and exc.response.status_code == 402:
+		print(
+			"Authenticated, but your account has no X API credits for this request (402 Payment Required). "
+			"Add credits or change to a plan/endpoint that is available without credits."
+		)
+	else:
+		raise
